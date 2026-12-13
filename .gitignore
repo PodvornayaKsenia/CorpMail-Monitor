@@ -1,0 +1,9 @@
+build/
+.env
+.env.*
+display.xauth
+*.user
+display.xauth.*
+
+backups/
+*.json
