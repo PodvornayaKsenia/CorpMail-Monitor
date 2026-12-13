@@ -130,23 +130,13 @@ void BackupDialog::Import(const QString& data, QString filePassword)
 	QFormLayout form(&dialog);
 	QComboBox mode;
 	mode.addItems({"Просмотреть в тестовой базе", "Заменить рабочие данные"});
-	QLineEdit password;
-	password.setEchoMode(QLineEdit::Password);
 	form.addRow("Действие", &mode);
-	if (filePassword.isEmpty())
-		form.addRow(new QLabel("Старая копия. Истории правок в ней нет."));
-	else
-		form.addRow(new QLabel("При замене страховочная копия получит тот же пароль файла."));
-	form.addRow("Пароль входа администратора ИБ", &password);
-	connect(&mode, &QComboBox::currentIndexChanged, &password,[&](int index) {
-		password.setEnabled(index == 0);
-	});
 	DialogButtons(form, dialog, "Продолжить");
 	if (dialog.exec() != QDialog::Accepted)
 		return;
 	if (mode.currentIndex() == 0)
 	{
-		View(verified, password.text());
+		View(verified, qEnvironmentVariable("READER_PASSWORD"));
 		return;
 	}
 	if (!Confirm(this, "Заменить все рабочие данные, включая отчёты и журнал действий? Более новые записи останутся только в автоматически сохранённой копии.", "Заменить"))

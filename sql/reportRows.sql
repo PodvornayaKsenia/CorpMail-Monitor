@@ -5,8 +5,8 @@ SELECT
 	subject,
 	to_char(sent AT TIME ZONE 'UTC', 'DD.MM.YYYY HH24:MI'),
 	risk
-FROM mail.report_rows
-JOIN mail.reports ON reports.id = report_id
+FROM mail.visible_report_rows
+JOIN mail.visible_reports reports ON reports.id = report_id
 WHERE report_id = :key
 ORDER BY
 	CASE WHEN sorted THEN risk END DESC,

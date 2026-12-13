@@ -1,27 +1,4 @@
-\getenv admin_pass ADMIN_PASSWORD
-
 BEGIN;
-
-SELECT pg_advisory_xact_lock(761420);
-
-SELECT NOT EXISTS (
-	SELECT 1 FROM pg_roles WHERE rolname = 'security_admin'
-) AS create_admin \gset
-
-\if :create_admin
-SET LOCAL password_encryption = 'scram-sha-256';
-
-CREATE ROLE security_admin
-	LOGIN
-	PASSWORD :'admin_pass'
-	IN ROLE mail_security;
-
-ALTER ROLE security_admin SET statement_timeout = '8s';
-ALTER ROLE security_admin SET lock_timeout = '3s';
-
-INSERT INTO mail.accounts (login, sender)
-VALUES ('security_admin', 'security_admin@example.com');
-\endif
 
 CREATE TABLE IF NOT EXISTS mail.history (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -34,7 +11,7 @@ CREATE TABLE IF NOT EXISTS mail.history (
 );
 
 CREATE INDEX IF NOT EXISTS history_event ON mail.history (event_id, id);
-GRANT SELECT ON mail.history TO mail_security;
+
 
 CREATE OR REPLACE FUNCTION mail.record_changes()
 RETURNS trigger
@@ -46,18 +23,18 @@ DECLARE
 BEGIN
 	IF OLD.recipient <> NEW.recipient THEN
 		INSERT INTO history (event_id, actor, logged, field, old_value, new_value)
-		VALUES (NEW.id, session_user, changed, 'Получатель', OLD.recipient, NEW.recipient);
+		VALUES (NEW.id, mail.actor(), changed, 'Получатель', OLD.recipient, NEW.recipient);
 	END IF;
 
 	IF OLD.subject <> NEW.subject THEN
 		INSERT INTO history (event_id, actor, logged, field, old_value, new_value)
-		VALUES (NEW.id, session_user, changed, 'Тема', OLD.subject, NEW.subject);
+		VALUES (NEW.id, mail.actor(), changed, 'Тема', OLD.subject, NEW.subject);
 	END IF;
 
 	IF OLD.sent <> NEW.sent THEN
 		INSERT INTO history (event_id, actor, logged, field, old_value, new_value)
 		VALUES (
-			NEW.id, session_user, changed, 'Время (UTC)',
+			NEW.id, mail.actor(), changed, 'Время (UTC)',
 			to_char(OLD.sent AT TIME ZONE 'UTC', 'DD.MM.YYYY HH24:MI:SS.US'),
 			to_char(NEW.sent AT TIME ZONE 'UTC', 'DD.MM.YYYY HH24:MI:SS.US')
 		);

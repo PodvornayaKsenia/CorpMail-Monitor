@@ -1,3 +1,4 @@
+name: corpmail-v5
 services:
   db:
     image: postgres:16-bookworm
@@ -7,14 +8,10 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Run setup.sh first}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
-      E1_PASSWORD: ${E1_PASSWORD:?Run setup.sh first}
-      E2_PASSWORD: ${E2_PASSWORD:?Run setup.sh first}
-      IB_PASSWORD: ${IB_PASSWORD:?Run setup.sh first}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run setup.sh first}
+      CLIENT_PASSWORD: ${CLIENT_PASSWORD:?Run setup.sh first}
     volumes:
       - data:/var/lib/postgresql/data
       - ./init:/docker-entrypoint-initdb.d:ro
-      - ./sql/users.sql:/opt/setup/users.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "corp"]
       interval: 3s
@@ -26,7 +23,7 @@ services:
     environment:
       POSTGRES_DB: preview
       POSTGRES_PASSWORD: ${PREVIEW_PASSWORD:?Run setup.sh first}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run setup.sh first}
+      READER_PASSWORD: ${READER_PASSWORD:?Run setup.sh first}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     tmpfs:
       - /var/lib/postgresql/data:size=256m
@@ -38,11 +35,13 @@ services:
       timeout: 3s
       retries: 20
   app:
-    image: corpmail-client:${APP_IMAGE_TAG:-local}
+    image: corpmail-v5-client:${APP_IMAGE_TAG:-local}
     build: .
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:
       PGHOST: db
+      CLIENT_PASSWORD: ${CLIENT_PASSWORD}
+      READER_PASSWORD: ${READER_PASSWORD}
       BACKUP_DIR: /backups
       DISPLAY: ${DISPLAY:-:0}
       QT_QPA_PLATFORM: xcb

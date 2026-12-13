@@ -65,6 +65,7 @@ AS $$
 	)::text
 	FROM snapshot
 	CROSS JOIN backup_key
+	WHERE access_level() = 'admin'
 $$;
 
 CREATE OR REPLACE FUNCTION mail.check_copy(copy_data jsonb)
@@ -77,6 +78,7 @@ DECLARE
 	data jsonb := copy_data -> 'data';
 	signature text;
 BEGIN
+	PERFORM mail.require_access('admin');
 	SELECT encode(
 		public.hmac(convert_to(data::text, 'UTF8'), secret, 'sha256'),
 		'hex'
@@ -103,6 +105,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, mail, pg_temp
 AS $$
 BEGIN
+	PERFORM mail.require_access('admin');
 	LOCK TABLE
 		accounts,
 		requests,
@@ -124,7 +127,17 @@ AS $$
 DECLARE
 	data jsonb := check_copy(copy_data);
 BEGIN
+	PERFORM mail.require_access('admin');
 	PERFORM lock_copy();
+
+	IF EXISTS (
+		SELECT 1
+		FROM jsonb_populate_recordset(NULL::accounts, data -> 'accounts') a
+		JOIN accounts b USING (login)
+		WHERE a.sender <> b.sender
+	) THEN
+		RAISE EXCEPTION 'Адрес сотрудника отличается' USING ERRCODE = 'P0006';
+	END IF;
 
 	DELETE FROM history;
 	DELETE FROM report_rows;
@@ -132,12 +145,12 @@ BEGIN
 	DELETE FROM events;
 	DELETE FROM requests;
 	DELETE FROM audit;
-	DELETE FROM accounts WHERE login <> 'security_admin';
+	
 
 	INSERT INTO accounts
 	SELECT *
 	FROM jsonb_populate_recordset(NULL::accounts, data -> 'accounts')
-	WHERE login <> 'security_admin';
+	ON CONFLICT (login) DO NOTHING;
 
 	INSERT INTO history OVERRIDING SYSTEM VALUE
 	SELECT *
@@ -207,7 +220,7 @@ BEGIN
 	);
 
 	INSERT INTO audit (actor, action, object_id)
-	VALUES (session_user, 'Восстановлена резервная копия', 0);
+	VALUES (mail.actor(), 'Восстановлена резервная копия', 0);
 END;
 $$;
 
@@ -216,13 +229,13 @@ REVOKE ALL ON FUNCTION
 	mail.check_copy(jsonb),
 	mail.lock_copy(),
 	mail.restore_copy(jsonb)
-FROM PUBLIC, mail_security;
+FROM PUBLIC;
 
 GRANT EXECUTE ON FUNCTION
 	mail.export_copy(),
 	mail.check_copy(jsonb),
 	mail.lock_copy(),
 	mail.restore_copy(jsonb)
-TO security_admin;
+TO mail_client;
 
 COMMIT;

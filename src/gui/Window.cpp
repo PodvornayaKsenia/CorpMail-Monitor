@@ -51,6 +51,8 @@ Window::Window(Database& database)
 		AddPage("Журнал действий",audit,[audit]() { audit->Load("audit"); });
 
 		ListWindow* staff = new ListWindow(database,pages,"Сотрудники");
+		if (database.admin)
+			staff->AddStaffActions();
 		AddPage("Сотрудники",staff,[staff]() { staff->Load("staff"); });
 
 		if (database.admin)

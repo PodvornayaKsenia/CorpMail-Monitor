@@ -14,33 +14,6 @@ Database::Database()
 	connection.setConnectOptions("connect_timeout=4");
 }
 
-void Database::Open(const QString& name, const QString& password)
-{
-	connection.close();
-	login.clear();
-	security = false;
-	admin = false;
-	if (!connection.isValid())
-		throw DatabaseError("Отсутствует драйвер Qt QPSQL.");
-	if (!QRegularExpression("^[a-z][a-z0-9_]{0,30}$").match(name).hasMatch() || password.isEmpty())
-		throw DatabaseError("Проверьте логин и пароль.");
-	if (!connection.open(name,password))
-	{
-		QString reason = connection.lastError().databaseText();
-		if (reason.contains("password authentication failed") || reason.contains("парол",Qt::CaseInsensitive))
-			throw DatabaseError("Неверный логин или пароль.");
-		throw DatabaseError("Вход не выполнен. Проверьте доступность базы и данные входа.");
-	}
-	QSqlQuery session = Run("session");
-	if (!session.next())
-	{
-		connection.close();
-		throw DatabaseError("Учётной записи не назначена роль приложения.");
-	}
-	login = session.value(0).toString();
-	security = session.value(1).toBool();
-	admin = session.value(2).toBool();
-}
 
 QSqlQuery Database::Run(const QString& file, const QVariantMap& values) const
 {
@@ -61,6 +34,12 @@ QSqlQuery Database::Run(const QString& file, const QVariantMap& values) const
 		return query;
 
 	QString code = query.lastError().nativeErrorCode();
+	if (code.contains("23505"))
+		throw InputError("Логин или почта уже заняты.");
+	if (code.contains("P0005"))
+		throw InputError("Выберите активного сотрудника или специалиста ИБ.");
+	if (code.contains("P0006"))
+		throw InputError("В копии у сотрудника другой адрес.");
 	if (code.contains("P0003") || code.contains("22P02"))
 		throw DatabaseError("Копия повреждена или создана с другим ключом.");
 	if (code.contains("57014") || code.contains("55P03")) throw TimeoutError("Истекло время выполнения или ожидания блокировки.");

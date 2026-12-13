@@ -6,6 +6,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets Sql)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 
 add_library(mailcore STATIC
+	src/storage/Auth.cpp
 	src/backup/BackupCrypto.cpp
 	src/backup/BackupService.cpp
 	src/backup/Preview.cpp
@@ -32,6 +33,11 @@ add_executable(CorpMailMonitor src/gui/main.cpp ${gui})
 target_link_libraries(CorpMailMonitor PRIVATE mailcore Qt6::Widgets)
 
 set(requests
+	firstRun
+	challenge
+	createUser
+	changePassword
+	disableUser
 	history
 	summary
 	choices

@@ -4,8 +4,8 @@ SELECT
 	to_char(b.end_day, 'DD.MM.YYYY'),
 	to_char(b.created AT TIME ZONE 'UTC', 'DD.MM.YYYY HH24:MI:SS'),
 	b.author
-FROM mail.reports a
-JOIN mail.reports b ON b.id <> a.id
+FROM mail.visible_reports a
+JOIN mail.visible_reports b ON b.id <> a.id
 	AND b.selection = a.selection
 	AND b.rule_version = a.rule_version
 	AND b.end_day - b.start_day = a.end_day - a.start_day

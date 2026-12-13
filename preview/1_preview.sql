@@ -1,4 +1,4 @@
-\getenv pass ADMIN_PASSWORD
+\getenv pass READER_PASSWORD
 
 REVOKE ALL ON DATABASE preview FROM PUBLIC;
 

@@ -10,7 +10,7 @@ SELECT
 		WHEN 1 THEN 'Требуют проверки'
 		ELSE 'Высокий риск'
 	END
-FROM mail.reports
+FROM mail.visible_reports
 ORDER BY id DESC
 LIMIT 101
 OFFSET :skip;

@@ -28,7 +28,7 @@ WHERE strpos(lower(scores.subject), lower(f.phrase)) > 0
 		f.address = ''
 		OR lower(
 			CASE
-				WHEN pg_has_role(session_user, 'mail_security', 'member')
+				WHEN mail.access_level() IN ('security', 'admin')
 					THEN scores.sender
 				ELSE scores.recipient
 			END

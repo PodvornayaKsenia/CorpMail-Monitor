@@ -50,6 +50,10 @@ JournalPage::JournalPage(Database& database, QWidget* parent)
 	subject->setClearButtonEnabled(true);
 	search->addWidget(subject,1);
 	connect(subject,&QLineEdit::returnPressed,this,&JournalPage::Search);
+	connect(subject, &QLineEdit::textEdited, this, [this](const QString& text) {
+	if (text.trimmed().isEmpty() && !filter.value("subject").toString().isEmpty())
+		Search();
+	});
 	Button(search,"Найти",[this]() { Search(); });
 	QPushButton* toggle = Button(search,"Фильтры",[this]() {
 		filters->setVisible(filters->isHidden());

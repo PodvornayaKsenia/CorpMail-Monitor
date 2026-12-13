@@ -3,14 +3,16 @@ BEGIN;
 REVOKE ALL ON DATABASE corp FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
-CREATE ROLE mail_employee;
-CREATE ROLE mail_security;
+\getenv client_pass CLIENT_PASSWORD
+CREATE ROLE mail_client LOGIN PASSWORD :'client_pass';
+ALTER ROLE mail_client SET statement_timeout = '10s';
+CREATE EXTENSION pgcrypto WITH SCHEMA public;
 
-GRANT CONNECT ON DATABASE corp TO mail_employee, mail_security;
+GRANT CONNECT ON DATABASE corp TO mail_client;
 
 CREATE SCHEMA mail;
 REVOKE ALL ON SCHEMA mail FROM PUBLIC;
-GRANT USAGE ON SCHEMA mail TO mail_employee, mail_security;
+GRANT USAGE ON SCHEMA mail TO mail_client;
 
 SET search_path = mail, pg_catalog;
 
@@ -41,6 +43,61 @@ CREATE TABLE accounts (
 	sender address NOT NULL UNIQUE,
 	CHECK (lower(split_part(sender, '@', 2)) = 'example.com')
 );
+
+CREATE TABLE passwords (
+	login name PRIMARY KEY REFERENCES accounts,
+	kind text NOT NULL CHECK (kind IN ('employee', 'security', 'admin')),
+	salt bytea NOT NULL CHECK (length(salt) = 16),
+	secret bytea NOT NULL CHECK (length(secret) = 32),
+	active boolean NOT NULL DEFAULT true,
+	temporary boolean NOT NULL DEFAULT true
+);
+
+CREATE UNIQUE INDEX one_admin ON passwords (kind) WHERE kind = 'admin';
+
+CREATE TABLE sessions (
+	pid integer PRIMARY KEY,
+	started timestamptz NOT NULL,
+	login name NOT NULL,
+	challenge bytea,
+	expires timestamptz NOT NULL
+);
+
+CREATE FUNCTION actor()
+RETURNS name
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, mail, pg_temp
+AS $$
+	SELECT p.login
+	FROM sessions s JOIN passwords p USING (login)
+	WHERE s.pid = pg_backend_pid()
+		AND s.started = (SELECT backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid())
+		AND s.expires > statement_timestamp()
+		AND s.challenge IS NULL
+		AND p.active AND NOT p.temporary
+$$;
+
+CREATE FUNCTION access_level()
+RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, mail, pg_temp
+AS $$
+	SELECT kind FROM passwords WHERE login = actor()
+$$;
+
+CREATE FUNCTION require_access(VARIADIC allowed text[])
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, mail, pg_temp
+AS $$
+BEGIN
+	IF NOT coalesce(access_level() = ANY(allowed), false) THEN
+		RAISE EXCEPTION 'Нет доступа' USING ERRCODE = '42501';
+	END IF;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION actor(), access_level() TO mail_client;
 
 CREATE TABLE requests (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -97,8 +154,8 @@ SELECT
 	) AS frequency
 FROM events e
 JOIN accounts a ON a.login = e.author
-WHERE e.author = session_user
-	OR pg_has_role(session_user, 'mail_security', 'member');
+WHERE e.author = mail.actor()
+	OR mail.access_level() IN ('security', 'admin');
 
 CREATE VIEW scores WITH (security_barrier = true) AS
 SELECT
@@ -127,15 +184,10 @@ SELECT
 	reviewer,
 	decided
 FROM requests
-WHERE author = session_user
-	OR pg_has_role(session_user, 'mail_security', 'member');
+WHERE author = mail.actor()
+	OR mail.access_level() IN ('security', 'admin');
 
-CREATE VIEW staff AS
-SELECT login, sender
-FROM accounts;
-
-GRANT SELECT ON scores, queue TO mail_employee, mail_security;
-GRANT SELECT ON audit, staff TO mail_security;
+GRANT SELECT ON scores, queue TO mail_client;
 
 CREATE FUNCTION submit(r text, s text, t timestamptz)
 RETURNS bigint
@@ -146,8 +198,9 @@ AS $$
 DECLARE
 	result bigint;
 BEGIN
+	PERFORM mail.require_access('employee');
 	INSERT INTO requests (author, recipient, subject, sent)
-	VALUES (session_user, r, s, t)
+	VALUES (mail.actor(), r, s, t)
 	RETURNING id INTO result;
 
 	RETURN result;
@@ -163,6 +216,7 @@ AS $$
 DECLARE
 	item requests%ROWTYPE;
 BEGIN
+	PERFORM mail.require_access('security', 'admin');
 	IF approve IS NULL THEN
 		RAISE EXCEPTION 'Требуется решение'
 			USING ERRCODE = '22004';
@@ -174,7 +228,7 @@ BEGIN
 			WHEN approve THEN 'Одобрена'
 			ELSE 'Отклонена'
 		END,
-		reviewer = session_user,
+		reviewer = mail.actor(),
 		decided = clock_timestamp()
 	WHERE id = k
 		AND status = 'На рассмотрении'
@@ -191,7 +245,7 @@ BEGIN
 	END IF;
 
 	INSERT INTO audit (actor, action, object_id)
-	VALUES (session_user, item.status || ' заявка', k);
+	VALUES (mail.actor(), item.status || ' заявка', k);
 END;
 $$;
 
@@ -209,12 +263,13 @@ AS $$
 DECLARE
 	result bigint;
 BEGIN
+	PERFORM mail.require_access('security', 'admin');
 	INSERT INTO events (author, recipient, subject, sent)
 	VALUES (owner_login, r, s, t)
 	RETURNING id INTO result;
 
 	INSERT INTO audit (actor, action, object_id)
-	VALUES (session_user, 'Добавлено событие', result);
+	VALUES (mail.actor(), 'Добавлено событие', result);
 
 	RETURN result;
 END;
@@ -233,6 +288,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, mail, pg_temp
 AS $$
 BEGIN
+	PERFORM mail.require_access('security', 'admin');
 	UPDATE events
 	SET
 		recipient = r,
@@ -248,7 +304,7 @@ BEGIN
 	END IF;
 
 	INSERT INTO audit (actor, action, object_id)
-	VALUES (session_user, 'Изменено событие', k);
+	VALUES (mail.actor(), 'Изменено событие', k);
 END;
 $$;
 
@@ -259,6 +315,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, mail, pg_temp
 AS $$
 BEGIN
+	PERFORM mail.require_access('security', 'admin');
 	DELETE FROM events
 	WHERE id = k
 		AND version = v;
@@ -269,19 +326,19 @@ BEGIN
 	END IF;
 
 	INSERT INTO audit (actor, action, object_id)
-	VALUES (session_user, 'Удалено событие', k);
+	VALUES (mail.actor(), 'Удалено событие', k);
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION submit(text, text, timestamptz)
-TO mail_employee;
+TO mail_client;
 
 GRANT EXECUTE ON FUNCTION
 	decide(bigint, boolean),
 	add_event(name, text, text, timestamptz),
 	edit_event(bigint, integer, text, text, timestamptz),
 	remove_event(bigint, integer)
-TO mail_security;
+TO mail_client;
 
 CREATE TABLE reports (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -311,6 +368,7 @@ AS $$
 DECLARE
 	result bigint;
 BEGIN
+	PERFORM mail.require_access('security', 'admin');
 	IF first_day IS NULL
 		OR last_day IS NULL
 		OR first_day > last_day
@@ -322,7 +380,7 @@ BEGIN
 	END IF;
 
 	INSERT INTO reports (author, start_day, end_day)
-	VALUES (session_user, first_day, last_day)
+	VALUES (mail.actor(), first_day, last_day)
 	RETURNING id INTO result;
 
 	INSERT INTO report_rows
@@ -340,15 +398,15 @@ BEGIN
 		AND sent < (last_day + 1)::timestamp AT TIME ZONE 'UTC';
 
 	INSERT INTO audit (actor, action, object_id)
-	VALUES (session_user, 'Сохранён отчёт', result);
+	VALUES (mail.actor(), 'Сохранён отчёт', result);
 
 	RETURN result;
 END;
 $$;
 
-GRANT SELECT ON reports, report_rows TO mail_security;
+
 
 GRANT EXECUTE ON FUNCTION save_report(date, date)
-TO mail_security;
+TO mail_client;
 
 COMMIT;

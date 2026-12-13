@@ -10,7 +10,7 @@ SELECT
 	count(*) FILTER (WHERE s.risk < 40),
 	count(*) FILTER (WHERE s.risk BETWEEN 40 AND 79),
 	count(*) FILTER (WHERE s.risk >= 80)
-FROM mail.reports r
-LEFT JOIN mail.report_rows s ON r.id = s.report_id
+FROM mail.visible_reports r
+LEFT JOIN mail.visible_report_rows s ON r.id = s.report_id
 WHERE r.id = :key
-GROUP BY r.id;
+GROUP BY r.id, r.start_day, r.end_day, r.selection, r.created;

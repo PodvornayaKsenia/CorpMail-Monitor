@@ -48,8 +48,8 @@ SELECT
 	) AS frequency
 FROM events e
 JOIN accounts a ON a.login = e.author
-WHERE e.author = session_user
-	OR pg_has_role(session_user, 'mail_security', 'member');
+WHERE e.author = mail.actor()
+	OR mail.access_level() IN ('security', 'admin');
 
 CREATE OR REPLACE VIEW scores WITH (security_barrier = true) AS
 SELECT
@@ -91,6 +91,7 @@ AS $$
 DECLARE
 	result bigint;
 BEGIN
+	PERFORM mail.require_access('security', 'admin');
 	IF first_day IS NULL
 		OR last_day IS NULL
 		OR first_day > last_day
@@ -109,7 +110,7 @@ BEGIN
 		selection,
 		sorted
 	)
-	VALUES (session_user, first_day, last_day, 2, mode, by_risk)
+	VALUES (mail.actor(), first_day, last_day, 2, mode, by_risk)
 	RETURNING id INTO result;
 
 	INSERT INTO report_rows
@@ -132,14 +133,14 @@ BEGIN
 		AND sent < (last_day + 1)::timestamp AT TIME ZONE 'UTC';
 
 	INSERT INTO audit (actor, action, object_id)
-	VALUES (session_user, 'Сохранён отчёт', result);
+	VALUES (mail.actor(), 'Сохранён отчёт', result);
 
 	RETURN result;
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION save_report(date, date, integer, boolean)
-TO mail_security;
+TO mail_client;
 
 CREATE TABLE version_two (
 	id integer PRIMARY KEY

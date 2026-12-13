@@ -1,5 +1,8 @@
 #include "ListWindow.h"
 #include "UiControls.h"
+#include "DialogButtons.h"
+#include <QLineEdit>
+#include <QComboBox>
 #include "MailEventStore.h"
 #include <QHeaderView>
 #include <QLabel>
@@ -93,7 +96,7 @@ void ListWindow::Refresh()
 	else if (page=="audit")
 		headers = {"№","Исполнитель","Действие","Время (UTC)"};
 	else
-		headers = {"№","Учётная запись","Корпоративная почта"};
+		headers = {"№","Учётная запись","Корпоративная почта","Роль","Доступ"};
 
 	table->setColumnCount(headers.size());
 	table->setHorizontalHeaderLabels(headers);
@@ -223,4 +226,60 @@ QString ListWindow::RiskStyle(int score)
 	else if (score>=40)
 		colors = "color:#774214; background:#fff0d4;";
 	return colors+" border-radius:5px; padding:2px 6px;";
+}
+
+void ListWindow::AddStaffActions()
+{
+	QHBoxLayout* actions = new QHBoxLayout;
+	layout->insertLayout(1, actions);
+
+	Button(actions, "Добавить сотрудника", [this]() {
+		QDialog dialog(this);
+		dialog.setWindowTitle("Новая учётная запись сотрудника");
+		QFormLayout form(&dialog);
+		QLineEdit login, email, password;
+		QComboBox role;
+		role.addItem("Сотрудник", "employee");
+		role.addItem("Специалист ИБ", "security");
+		form.addRow("Роль", &role);
+		login.setMaxLength(31);
+		email.setMaxLength(254);
+		password.setMaxLength(128);
+		password.setEchoMode(QLineEdit::Password);
+		login.setPlaceholderText("Например, employee3");
+		email.setPlaceholderText("employee3@example.com");
+		password.setPlaceholderText("От 12 до 128 символов");
+		form.addRow("Логин", &login);
+		form.addRow("Корпоративная почта", &email);
+		form.addRow("Стартовый пароль", &password);
+		QLabel* error = ErrorLabel(form);
+		DialogButtons(form, dialog, "Создать");
+
+		while (dialog.exec() == QDialog::Accepted)
+		{
+			try
+			{
+				db.CreateUser(login.text().trimmed(), email.text().trimmed(),
+					role.currentData().toString(), password.text());
+				Load("staff");
+				return;
+			}
+			catch (const AppError& problem)
+			{
+				error->setText(QString::fromUtf8(problem.what()));
+			}
+		}
+	})->setObjectName("primary");
+
+	Button(actions, "Отключить вход", [this]() {
+		Guard([this]() {
+			QString login = Key(Selected());
+			if (Confirm(this, "Запретить новые входы для «" + login + "»?", "Отключить"))
+			{
+				db.Run("disableUser", {{"login", login}});
+				Load("staff");
+			}
+		});
+	});
+	actions->addStretch();
 }
