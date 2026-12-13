@@ -10,6 +10,7 @@ services:
       E1_PASSWORD: ${E1_PASSWORD:?Run setup.sh first}
       E2_PASSWORD: ${E2_PASSWORD:?Run setup.sh first}
       IB_PASSWORD: ${IB_PASSWORD:?Run setup.sh first}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run setup.sh first}
     volumes:
       - data:/var/lib/postgresql/data
       - ./init:/docker-entrypoint-initdb.d:ro
@@ -25,7 +26,7 @@ services:
     environment:
       POSTGRES_DB: preview
       POSTGRES_PASSWORD: ${PREVIEW_PASSWORD:?Run setup.sh first}
-      IB_PASSWORD: ${IB_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run setup.sh first}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     tmpfs:
       - /var/lib/postgresql/data:size=256m

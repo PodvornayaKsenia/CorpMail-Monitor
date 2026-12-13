@@ -19,6 +19,7 @@ void Database::Open(const QString& name, const QString& password)
 	connection.close();
 	login.clear();
 	security = false;
+	admin = false;
 	if (!connection.isValid())
 		throw DatabaseError("Отсутствует драйвер Qt QPSQL.");
 	if (!QRegularExpression("^[a-z][a-z0-9_]{0,30}$").match(name).hasMatch() || password.isEmpty())
@@ -38,6 +39,7 @@ void Database::Open(const QString& name, const QString& password)
 	}
 	login = session.value(0).toString();
 	security = session.value(1).toBool();
+	admin = session.value(2).toBool();
 }
 
 QSqlQuery Database::Run(const QString& file, const QVariantMap& values) const
@@ -65,7 +67,7 @@ QSqlQuery Database::Run(const QString& file, const QVariantMap& values) const
 	if (code.contains("P0002"))
 		throw DatabaseError("Запись изменилась или уже обработана. Обновите список.");
 	if (code.contains("42501"))
-		throw DatabaseError("Для этой операции нужны права специалиста ИБ.");
+		throw DatabaseError("Недостаточно прав для этой операции.");
 	if (code.startsWith("22") || code.startsWith("23"))
 		throw DatabaseError("Проверьте введённые поля, длину текста и диапазон значений.");
 	throw DatabaseError("Операция не подтверждена. Проверьте подключение и обновите список перед повтором.");

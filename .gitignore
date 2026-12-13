@@ -7,3 +7,6 @@ display.xauth.*
 
 backups/
 *.json
+*.cmb
+
+/CorpMailMonitor-v4-update.zip

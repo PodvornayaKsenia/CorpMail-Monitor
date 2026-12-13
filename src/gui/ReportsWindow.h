@@ -1,5 +1,7 @@
 #pragma once
 #include "ListWindow.h"
+#include <QJsonObject>
+#include <QStackedLayout>
 
 class ReportsWindow : public ListWindow
 {
@@ -10,7 +12,12 @@ class ReportsWindow : public ListWindow
 
 	private:
 		ListWindow* details;
+		QStackedLayout* pages;
+		QLabel* totals;
+		QLabel* message;
+		QJsonObject summary;
+		void ExportReport();
 		void SaveReport();
-		void OpenReport(const QString& key, const QString& period);
+		void OpenReport(const QString& key);
 		void CompareReports();
 };

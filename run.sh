@@ -19,6 +19,7 @@ mkdir -p backups
 chmod 700 backups
 docker compose up -d --wait db preview
 docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 < init/3_update.sql
+docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 < init/3b_history.sql
 docker compose exec -T db psql -X -U postgres -d corp -v ON_ERROR_STOP=1 < init/4_backup.sql
 docker compose build app
 docker compose run --rm --no-deps app

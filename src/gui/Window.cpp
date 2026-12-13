@@ -53,11 +53,12 @@ Window::Window(Database& database)
 		ListWindow* staff = new ListWindow(database,pages,"Сотрудники");
 		AddPage("Сотрудники",staff,[staff]() { staff->Load("staff"); });
 
-		AddPage("Резервные копии",new BackupDialog(database,pages));
+		if (database.admin)
+			AddPage("Резервные копии",new BackupDialog(database,pages));
 	}
 
 	menu->addStretch();
-	QLabel* role = new QLabel(database.security ? "Специалист ИБ" : "Сотрудник");
+	QLabel* role = new QLabel(database.admin ? "Администратор ИБ" : database.security ? "Специалист ИБ" : "Сотрудник");
 	role->setObjectName("role");
 	menu->addWidget(role);
 	Button(menu,"Сменить пользователя",[this]() {

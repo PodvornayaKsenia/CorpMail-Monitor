@@ -67,6 +67,8 @@ JournalPage::JournalPage(Database& database, QWidget* parent)
 	riskSummary->setTextFormat(Qt::PlainText);
 	summary->addWidget(riskSummary);
 	summary->addStretch();
+	if (db.security)
+		Button(summary,"История",[this]() { Guard([this]() { ShowHistory(); }); });
 	edit = Button(summary,"Изменить",[this]() { Guard([this]() { Entry(true,this); }); });
 	remove = Button(summary,"Удалить",[this]() { Guard([this]() { Remove(); }); });
 	edit->setVisible(db.security);
@@ -228,4 +230,23 @@ void JournalPage::ShowRisk()
 	riskSummary->setText(QString::number(score)+" баллов · "+RiskLevel(score));
 	riskSummary->setStyleSheet(RiskStyle(score));
 	riskReasons->setText(reasons.join(" · "));
+}
+
+void JournalPage::ShowHistory()
+{
+	int row = Selected();
+	QDialog dialog(this);
+	dialog.setWindowTitle("История изменений");
+	dialog.resize(940, 470);
+
+	QVBoxLayout box(&dialog);
+	ListWindow history(db, &dialog, "История изменений письма");
+	QLabel subjectLabel(Cell(row, 3));
+	subjectLabel.setTextFormat(Qt::PlainText);
+	subjectLabel.setWordWrap(true);
+	box.addWidget(&subjectLabel);
+	box.addWidget(&history);
+	box.addWidget(new QLabel("Здесь видны изменения, сделанные после установки обновления."));
+	history.Load("history", {{"key", Key(row)}});
+	dialog.exec();
 }

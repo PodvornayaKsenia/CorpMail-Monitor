@@ -14,6 +14,6 @@ class BackupDialog : public QWidget
 		QLabel* status;
 		QString folder;
 		void Run(bool exporting);
-		void Import(const QString& data);
+		void Import(const QString& data, QString filePassword);
 		void View(const QString& data, const QString& password);
 };

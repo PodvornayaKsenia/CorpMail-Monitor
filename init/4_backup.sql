@@ -25,7 +25,11 @@ SET search_path = pg_catalog, mail, pg_temp
 AS $$
 	WITH snapshot AS (
 		SELECT jsonb_build_object(
-			'format', 3,
+			'format', 4,
+			'history', (
+				SELECT coalesce(jsonb_agg(h ORDER BY id), '[]')
+				FROM history h
+			),
 			'accounts', (
 				SELECT coalesce(jsonb_agg(a ORDER BY login), '[]')
 				FROM accounts a
@@ -82,7 +86,7 @@ BEGIN
 
 	IF signature IS NULL
 		OR signature IS DISTINCT FROM copy_data ->> 'signature'
-		OR data ->> 'format' IS DISTINCT FROM '3'
+		OR coalesce(data ->> 'format', '') NOT IN ('3', '4')
 	THEN
 		RAISE EXCEPTION 'Invalid backup'
 			USING ERRCODE = 'P0003';
@@ -105,6 +109,7 @@ BEGIN
 		events,
 		reports,
 		report_rows,
+		history,
 		audit
 	IN EXCLUSIVE MODE;
 END;
@@ -121,16 +126,30 @@ DECLARE
 BEGIN
 	PERFORM lock_copy();
 
+	DELETE FROM history;
 	DELETE FROM report_rows;
 	DELETE FROM reports;
 	DELETE FROM events;
 	DELETE FROM requests;
 	DELETE FROM audit;
-	DELETE FROM accounts;
+	DELETE FROM accounts WHERE login <> 'security_admin';
 
 	INSERT INTO accounts
 	SELECT *
-	FROM jsonb_populate_recordset(NULL::accounts, data -> 'accounts');
+	FROM jsonb_populate_recordset(NULL::accounts, data -> 'accounts')
+	WHERE login <> 'security_admin';
+
+	INSERT INTO history OVERRIDING SYSTEM VALUE
+	SELECT *
+	FROM jsonb_populate_recordset(NULL::history, coalesce(data -> 'history', '[]'));
+
+	PERFORM setval(
+		'history_id_seq',
+		greatest(
+			(SELECT last_value FROM history_id_seq),
+			(SELECT max(id) FROM history)
+		)
+	);
 
 	INSERT INTO requests OVERRIDING SYSTEM VALUE
 	SELECT *
@@ -166,7 +185,8 @@ BEGIN
 		greatest(
 			(SELECT last_value FROM events_id_seq),
 			(SELECT max(id) FROM events),
-			(SELECT max(event_id) FROM report_rows)
+			(SELECT max(event_id) FROM report_rows),
+			(SELECT max(event_id) FROM history)
 		)
 	);
 
@@ -196,13 +216,13 @@ REVOKE ALL ON FUNCTION
 	mail.check_copy(jsonb),
 	mail.lock_copy(),
 	mail.restore_copy(jsonb)
-FROM PUBLIC;
+FROM PUBLIC, mail_security;
 
 GRANT EXECUTE ON FUNCTION
 	mail.export_copy(),
 	mail.check_copy(jsonb),
 	mail.lock_copy(),
 	mail.restore_copy(jsonb)
-TO mail_security;
+TO security_admin;
 
 COMMIT;

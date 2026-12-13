@@ -23,7 +23,7 @@ Preview::~Preview()
 QJsonObject Preview::Load(const QString& data, const QString& password)
 {
 	if (!connection.open("reader",password))
-		throw DatabaseError("Проверьте пароль ИБ и доступность тестовой базы.");
+		throw DatabaseError("Проверьте пароль администратора ИБ и доступность тестовой базы.");
 	QSqlQuery query(connection);
 	if (!query.exec("CREATE TEMP TABLE snapshot(data jsonb NOT NULL)"))
 		throw DatabaseError("Не удалось создать временную таблицу.");

@@ -36,5 +36,6 @@ class JournalPage : public ListWindow
 		void ApplyFilters();
 		void Entry(bool editing, QWidget* parent);
 		void Remove();
+		void ShowHistory();
 		void ShowRisk();
 };

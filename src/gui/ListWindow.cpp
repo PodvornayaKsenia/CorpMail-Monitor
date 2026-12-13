@@ -87,7 +87,9 @@ void ListWindow::Refresh()
 	else if (page=="queue")
 		headers = {"№","Автор","Получатель","Тема","Время (UTC)","Статус","Рассмотрел"};
 	else if (page=="reports")
-		headers = {"№","Составитель","С даты","По дату","Создан (UTC)","Версия правил","Отбор"};
+		headers = {"№","Составитель","С даты","По дату","Создан (UTC)","Дней","Отбор"};
+	else if (page=="history")
+		headers = {"№","Время (UTC)","Кто изменил","Поле","Было","Стало"};
 	else if (page=="audit")
 		headers = {"№","Исполнитель","Действие","Время (UTC)"};
 	else
@@ -105,7 +107,10 @@ void ListWindow::Refresh()
 			break;
 		}
 		table->insertRow(row);
-		QTableWidgetItem* number = new QTableWidgetItem(QString::number(offset+row+1));
+		QString numberText = QString::number(offset + row + 1);
+		if (page == "reports")
+			numberText = query.value(0).toString();
+		QTableWidgetItem* number = new QTableWidgetItem(numberText);
 		number->setData(Qt::UserRole+4,query.value(0));
 		table->setItem(row,0,number);
 		for (int col=1; col<headers.size(); ++col)
@@ -147,9 +152,14 @@ void ListWindow::Refresh()
 	header->setSectionResizeMode(QHeaderView::Interactive);
 	table->resizeColumnsToContents();
 	header->setSectionResizeMode(0,QHeaderView::Fixed);
-	table->setColumnWidth(0,42);
+	table->setColumnWidth(0, page == "reports" ? qMax(42, table->columnWidth(0)) : 42);
 	int subject = headers.indexOf("Тема");
-	if (subject>=0)
+	if (page=="history")
+	{
+		header->setSectionResizeMode(4,QHeaderView::Stretch);
+		header->setSectionResizeMode(5,QHeaderView::Stretch);
+	}
+	else if (subject >= 0)
 	{
 		header->setSectionResizeMode(subject,QHeaderView::Stretch);
 		for (int col=1; col<subject; ++col)

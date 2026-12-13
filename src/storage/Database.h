@@ -15,6 +15,7 @@ class Database
 		QSqlDatabase connection;
 		QString login;
 		bool security = false;
+		bool admin = false;
 
 		Database();
 		void Open(const QString& name, const QString& password);

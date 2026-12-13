@@ -6,12 +6,15 @@ if [ -e .env ]; then
  if ! grep -q "^PREVIEW_PASSWORD=" .env; then
   printf "\nPREVIEW_PASSWORD=%s\n" "$(openssl rand -hex 24)" >> .env
  fi
+ if ! grep -q "^ADMIN_PASSWORD=" .env; then
+  printf "\nADMIN_PASSWORD=%s\n" "$(openssl rand -hex 16)" >> .env
+ fi
  echo "Настройки уже существуют: .env"
  exit 0
 fi
 tmp=$(mktemp .env.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
-for key in PREVIEW_PASSWORD DB_PASSWORD E1_PASSWORD E2_PASSWORD IB_PASSWORD; do
+for key in PREVIEW_PASSWORD DB_PASSWORD E1_PASSWORD E2_PASSWORD IB_PASSWORD ADMIN_PASSWORD; do
  value=$(openssl rand -hex 16)
  printf '%s=%s\n' "$key" "$value" >> "$tmp"
 done
